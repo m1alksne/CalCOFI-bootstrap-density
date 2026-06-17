@@ -82,7 +82,7 @@ Place the following files in `data/`:
 In `CalCOFI_cetacean_density_bootstrap.R`, set:
 
 ```r
-N_BOOT <- 1000   # use 5–10 for testing, 1000 for production
+N_BOOT <- 5000   # use 5–10 for testing, 5000 for production
 ```
 
 ### 3. Run the analysis
@@ -152,3 +152,5 @@ Figures are saved as 300 dpi PNG and 600 dpi TIFF to `figures/`.
 ## Reference
 
 Campbell, G. S., Thomas, L., Whitaker, K., Curtis, E. A., Hildebrand, J. A., & Calambokidis, J. (2015). Inter-annual and seasonal trends in cetacean distribution, density and abundance off southern California. *Deep-Sea Research Part II: Topical Studies in Oceanography*, 112, 143–157.
+
+Barlow, J., & Forney, K. A. (2007). Abundance and population density of cetaceans in the California Current ecosystem. *Fishery Bulletin*, 105(4), 509–526.

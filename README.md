@@ -126,16 +126,24 @@ Figures are saved as 300 dpi PNG and 600 dpi TIFF to `figures/`.
 
 ### Community (`diversity_estimates/`)
 
+All 95% CIs in these files are derived from the full bootstrap distribution — uncertainty is propagated from the detection function refit through to the community metric in every replicate.
+
 | File | Contents |
 |------|----------|
-| `shannon_diversity.csv` | Annual Shannon H (abundance- and biomass-weighted) |
-| `shannon_abund_contrib.csv` | Per-species contribution to abundance-weighted H |
-| `shannon_biomass_contrib.csv` | Per-species contribution to biomass-weighted H |
-| `sst_regression.csv` | Per-species SST anomaly regression coefficients |
-| `bc_heatwave.csv` | Bray-Curtis dissimilarity pre- vs. post-heatwave |
-| `permanova_heatwave.csv` | PERMANOVA pseudo-F and significance (heatwave contrast) |
-| `annual_abund_boot.rds` | N_BOOT × years × species abundance array (for NMDS) |
-| `annual_biomass_boot.rds` | N_BOOT × years × species biomass array (for NMDS) |
+| `shannon_diversity.csv` | Annual Shannon H (abundance- and biomass-weighted; mean + 95% CI per year) |
+| `shannon_abund_contrib.csv` | Per-species contribution to abundance-weighted H (mean across replicates, year × species) |
+| `shannon_biomass_contrib.csv` | Per-species contribution to biomass-weighted H (mean across replicates, year × species) |
+| `bc_heatwave.csv` | Bray-Curtis dissimilarity pre- vs. post-heatwave (mean + 95% CI, abundance- and biomass-weighted) |
+| `permanova_heatwave.csv` | PERMANOVA pseudo-F (median + 95% CI) and proportion of replicates with p < 0.05, pre/post heatwave contrast |
+| `permanova_seasonal.csv` | PERMANOVA across seasons (same structure as above) |
+| `pairwise_bc_seasonal.csv` | Bray-Curtis dissimilarity for all 6 season pairs (mean + 95% CI) |
+| `pairwise_permanova_seasonal.csv` | Pairwise PERMANOVA for all 6 season pairs (median pseudo-F + proportion significant) |
+| `sst_regression.csv` | Per-species SST anomaly regression slope and intercept (mean + 95% CI) and R² |
+| `sst_prediction_envelope.csv` | SST-predicted density envelope per species across the observed SST range (mean + 95% CI) |
+| `annual_abund_boot.rds` | N_BOOT × years × species abundance array (full bootstrap distribution, used for NMDS) |
+| `annual_biomass_boot.rds` | N_BOOT × years × species biomass array (full bootstrap distribution, used for NMDS) |
+| `nmds_abund_coords.csv` | NMDS site scores from mean annual abundance community matrix |
+| `nmds_biomass_coords.csv` | NMDS site scores from mean annual biomass community matrix |
 
 ---
 

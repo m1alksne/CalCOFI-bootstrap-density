@@ -221,7 +221,7 @@ draw_seasonal_panel <- function(sp, add_xlab = TRUE, add_img = TRUE,
       y1 <- seas$Estimate[seas$Season == s1]
       y2 <- seas$Estimate[seas$Season == s2]
       if (length(y1) == 1 && length(y2) == 1)
-        segments(x1, y1, x2, y2, lwd = 1.5, lty = if (pr$adj) 1 else 2)
+        segments(x1, y1, x2, y2, lwd = 1.5, lty = 3)
     }
   }
 

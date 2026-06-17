@@ -194,8 +194,8 @@ draw_seasonal_panel <- function(sp, add_xlab = TRUE, add_img = TRUE,
   }
 
   # Draw connecting lines for all 6 pairwise comparisons when 95% CI of
-  # paired bootstrap difference excludes zero.
-  # Adjacent pairs (solid); non-adjacent pairs (dashed), per Campbell et al. 2015.
+  # the paired bootstrap difference includes zero (seasons not significantly
+  # different). Adjacent pairs (solid); non-adjacent pairs (dashed).
   all_pairs <- list(
     list(s1 = "Winter", s2 = "Spring", adj = TRUE),
     list(s1 = "Spring", s2 = "Summer", adj = TRUE),
@@ -212,7 +212,7 @@ draw_seasonal_panel <- function(sp, add_xlab = TRUE, add_img = TRUE,
       diffs <- diffs[is.finite(diffs)]
       if (length(diffs) > 10) {
         ci <- quantile(diffs, c(0.025, 0.975))
-        draw_seg <- (ci[1] > 0 || ci[2] < 0)
+        draw_seg <- (ci[1] <= 0 && ci[2] >= 0)
       }
     }
     if (draw_seg) {

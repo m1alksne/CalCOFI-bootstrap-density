@@ -30,7 +30,7 @@ library(tidyr)
 library(vegan)
 library(cowplot)
 
-proj_path <- "I:/Ch_2.5_CalCOFI_visual_density/CalCOFI_bootstrap_density"
+proj_path <- "."  # run from the repository root
 gam_path  <- file.path(proj_path, "gam_estimates")
 div_path  <- file.path(proj_path, "diversity_estimates")
 fig_path  <- file.path(proj_path, "figures")
@@ -39,15 +39,10 @@ dir.create(fig_path, showWarnings = FALSE, recursive = TRUE)
 
 set.seed(42)
 
+source("00_settings.R")  # BIO_SP, BODY_MASS, SURVEY_AREA_KM2, SEASON_LEVELS
 years_vec  <- 2004:2025
-pre_years  <- 2004:2013
-post_years <- 2014:2025
-
-BIO_SP          <- c("BM","BP","DC","DD","ER","GG","LO","MN","PD","TT")
-BODY_MASS       <- c(BM=57230, BP=42150, DC=80,    DD=80,    ER=40823,
-                     GG=224,   LO=78,    MN=30408, PD=61,    TT=188)
-SURVEY_AREA_KM2 <- 238494
-SEASON_LEVELS   <- c("Winter","Spring","Summer","Fall")
+pre_years  <- PRE_YEARS
+post_years <- POST_YEARS
 
 # ── Colour scales ──────────────────────────────────────────────────────────────
 year_pal      <- colorRampPalette(c("#401A80", "#F28C1A"))(22)
@@ -102,14 +97,14 @@ make_annual_panel <- function(ref_scores, stress_val, tag, subtitle) {
       type = "t", level = 0.95,
       linetype = "dashed", linewidth = 1.2
     ) +
-    geom_point(aes(fill = Year), shape = 21, size = 3.5,
+    geom_point(aes(fill = Year), shape = 21, size = 4.2,
                color = "grey25", stroke = 0.4) +
     geom_text(data = key_years, aes(label = Year),
-              vjust = -1, size = 3.5, color = "grey20") +
+              vjust = -1, size = 6, color = "grey20") +
     scale_color_manual(
       values = period_colors,
       name   = "Period",
-      labels = c("Pre-heatwave (2004–2013)", "Post-heatwave (2014–2025)"),
+      labels = c("Pre-heatwave\n(2004–2013)", "Post-heatwave\n(2014–2025)"),
       guide  = guide_legend(
         override.aes = list(linetype = "dashed", linewidth = 1.5, fill = NA),
         order = 1
@@ -119,21 +114,23 @@ make_annual_panel <- function(ref_scores, stress_val, tag, subtitle) {
       colors = year_pal, limits = c(2004, 2025),
       breaks = c(2004, 2008, 2012, 2016, 2020, 2025),
       name   = "Year",
-      guide  = guide_colorbar(barheight = 7, barwidth = 0.9,
+      guide  = guide_colorbar(barheight = 9, barwidth = 1.2,
                                title.position = "top", order = 2)
     ) +
     annotate("text", x = Inf, y = -Inf,
              label = sprintf("Stress = %.3f", stress_val),
-             hjust = 1.08, vjust = -0.6, size = 3.8, color = "grey45") +
+             hjust = 1.08, vjust = -0.6, size = 6.2, color = "grey45") +
     scale_x_continuous(breaks = seq(-2, 2, by = 0.5)) +
     scale_y_continuous(breaks = seq(-2, 2, by = 0.5)) +
     labs(tag = tag, subtitle = subtitle, x = "NMDS1", y = "NMDS2") +
-    theme_classic(base_size = 15) +
+    theme_classic(base_size = 22) +
+    theme(axis.text = element_text(size = 19)) +
     theme(
       legend.position  = "right",
-      legend.text      = element_text(size = 11),
-      legend.title     = element_text(size = 12, face = "bold"),
-      plot.subtitle    = element_text(size = 13, color = "grey30"),
+      legend.text      = element_text(size = 19),
+      legend.title     = element_text(size = 21, face = "bold"),
+      legend.key.spacing.y = unit(10, "pt"),
+      plot.subtitle    = element_text(size = 21, color = "grey30"),
       panel.grid.major = element_line(color = "grey93")
     )
 }
@@ -146,10 +143,21 @@ p_b <- make_annual_panel(ann_scores_b, ref_b$stress, "D", "Biomass-weighted")
 # =============================================================================
 cat("Loading seasonal community data...\n")
 
+# One point per surveyed cruise: bootstrap median of the cruise-level density,
+# the same data the seasonal PERMANOVA uses (GAM predictions are not used here
+# because the additive Season term imposes the same seasonal offset every year).
+boot_path <- file.path(proj_path, "bootstrap_estimates")
 seas_all <- do.call(rbind, lapply(BIO_SP, function(sp) {
-  f  <- file.path(gam_path, paste0(sp, "_gam_estimates.csv"))
-  df <- read.csv(f)
-  data.frame(Year = df$Year, Season = df$Season, Estimate = df$mean_density, species = sp)
+  m     <- read.csv(file.path(boot_path, paste0(sp, "_boot_density_by_cruise.csv")),
+                    check.names = FALSE)
+  lab   <- names(m)
+  month <- as.integer(sub(".*-(\\d+)$", "\\1", lab))
+  data.frame(Year     = as.integer(substr(sub("^CC", "", lab), 1, 4)),
+             Season   = ifelse(month %in% c(12, 1, 2), "Winter",
+                        ifelse(month %in% c(3, 4, 5),  "Spring",
+                        ifelse(month %in% c(6, 7, 8),  "Summer", "Fall"))),
+             Estimate = apply(m, 2, median, na.rm = TRUE),
+             species  = sp)
 }))
 
 # Abundance: row = Year×Season, col = species
@@ -197,27 +205,28 @@ make_seasonal_panel <- function(scores, stress_val, tag, subtitle) {
       type = "t", level = 0.95,
       linetype = "dashed", linewidth = 1.2
     ) +
-    geom_point(aes(color = Season), shape = 16, size = 2.8, alpha = 0.85) +
+    geom_point(aes(color = Season), shape = 16, size = 3.4, alpha = 0.85) +
     scale_color_manual(
       values = season_colors,
       name   = "Season",
       guide  = guide_legend(
-        override.aes = list(size = 4, linetype = "blank"),
+        override.aes = list(size = 5.5, linetype = "blank"),
         order = 1
       )
     ) +
     annotate("text", x = Inf, y = -Inf,
              label = sprintf("Stress = %.3f", stress_val),
-             hjust = 1.08, vjust = -0.6, size = 3.8, color = "grey45") +
-    scale_x_continuous(breaks = seq(-2, 2, by = 0.5)) +
-    scale_y_continuous(breaks = seq(-2, 2, by = 0.5)) +
+             hjust = 1.08, vjust = -0.6, size = 6.2, color = "grey45") +
+    scale_x_continuous(breaks = scales::breaks_pretty(n = 5)) +
+    scale_y_continuous(breaks = scales::breaks_pretty(n = 5)) +
     labs(tag = tag, subtitle = subtitle, x = "NMDS1", y = "NMDS2") +
-    theme_classic(base_size = 15) +
+    theme_classic(base_size = 22) +
+    theme(axis.text = element_text(size = 19)) +
     theme(
       legend.position  = "right",
-      legend.text      = element_text(size = 11),
-      legend.title     = element_text(size = 12, face = "bold"),
-      plot.subtitle    = element_text(size = 13, color = "grey30"),
+      legend.text      = element_text(size = 19),
+      legend.title     = element_text(size = 21, face = "bold"),
+      plot.subtitle    = element_text(size = 21, color = "grey30"),
       panel.grid.major = element_line(color = "grey93")
     )
 }
@@ -238,7 +247,7 @@ top_row <- plot_grid(
   p_sb + theme(legend.position = "none"),
   seas_legend,
   ncol = 3, align = "h", axis = "tb",
-  rel_widths = c(1, 1, 0.28)
+  rel_widths = c(1, 1, 0.42)
 )
 
 # Bottom row: annual panels (C, D) + year/period legend
@@ -247,16 +256,16 @@ bot_row <- plot_grid(
   p_b + theme(legend.position = "none"),
   annual_legend,
   ncol = 3, align = "h", axis = "tb",
-  rel_widths = c(1, 1, 0.28)
+  rel_widths = c(1, 1, 0.42)
 )
 
 p_out <- plot_grid(top_row, bot_row, nrow = 2, align = "v")
 
 # Save 300 dpi PNG and 600 dpi TIFF for publication
 ggsave(file.path(fig_path, "nmds_community_2004_2025.png"),
-       p_out, width = 16, height = 14, dpi = 300, bg = "white")
+       p_out, width = 14, height = 12, dpi = 300, bg = "white")
 ggsave(file.path(fig_path, "nmds_community_2004_2025.tiff"),
-       p_out, width = 16, height = 14, dpi = 600, bg = "white",
+       p_out, width = 14, height = 12, dpi = 600, bg = "white",
        compression = "lzw")
 
 cat("Saved: nmds_community_2004_2025.png and .tiff\n")

@@ -17,10 +17,10 @@ library(dplyr)
 library(png)
 
 # ── Paths ──────────────────────────────────────────────────────────────────────
-proj_path <- "I:/Ch_2.5_CalCOFI_visual_density/CalCOFI_bootstrap_density"
+proj_path <- "."  # run from the repository root
 gam_path  <- file.path(proj_path, "gam_estimates")
 fig_path  <- file.path(proj_path, "figures")
-img_path  <- "I:/Ch_2.5_CalCOFI_visual_density/manuscript/cetacean_png"
+img_path  <- "silhouettes"  # species silhouette PNGs
 dir.create(fig_path, recursive = TRUE, showWarnings = FALSE)
 
 # ── Per-species image dimensions (inches) ─────────────────────────────────────
@@ -148,19 +148,18 @@ draw_density_panel <- function(sp, add_xlab = TRUE, add_img = TRUE,
   if (nrow(obs4) > 0) {
     arrows(obs4$Year, pmax(0, obs4$lcl), obs4$Year, obs4$ucl,
            angle = 90, code = 3, length = 0.03)
-    points(obs4$Year, obs4$Estimate, pch = 19, cex = 2.0)
+    points(obs4$Year, obs4$Estimate, pch = 19, cex = 2.4)
   }
   if (nrow(obs_lt4) > 0)
-    points(obs_lt4$Year, obs_lt4$Estimate, pch = 1, cex = 2.0)
+    points(obs_lt4$Year, obs_lt4$Estimate, pch = 1, cex = 2.4, lwd = 1.5)
 }
 
 # Seasonal means panel (Campbell et al. 2015 Fig. 11 style).
-# Connecting line segment between adjacent seasons drawn only when the 95% CI
-# of the paired bootstrap difference excludes zero (Campbell et al. 2015).
+# Dotted line between any two seasons whose paired bootstrap difference has a
+# 95% CI that includes zero, i.e. not significantly different (Campbell et al. 2015).
 draw_seasonal_panel <- function(sp, add_xlab = TRUE, add_img = TRUE,
                                 cex_main = 2.0, cex_axis = 1.6, cex_lab = 1.8) {
-  seas      <- load_seasonal(sp)
-  seas_boot <- load_seasonal_boot(sp)
+  seas <- load_seasonal(sp)
   if (is.null(seas) || nrow(seas) == 0) { plot.new(); return() }
 
   x    <- seq_along(SEASON_LEVELS)
@@ -193,42 +192,31 @@ draw_seasonal_panel <- function(sp, add_xlab = TRUE, add_img = TRUE,
     }
   }
 
-  # Draw connecting lines for all 6 pairwise comparisons when 95% CI of
-  # the paired bootstrap difference includes zero (seasons not significantly
-  # different). Adjacent pairs (solid); non-adjacent pairs (dashed).
-  all_pairs <- list(
-    list(s1 = "Winter", s2 = "Spring", adj = TRUE),
-    list(s1 = "Spring", s2 = "Summer", adj = TRUE),
-    list(s1 = "Summer", s2 = "Fall",   adj = TRUE),
-    list(s1 = "Winter", s2 = "Summer", adj = FALSE),
-    list(s1 = "Winter", s2 = "Fall",   adj = FALSE),
-    list(s1 = "Spring", s2 = "Fall",   adj = FALSE)
-  )
-  for (pr in all_pairs) {
-    s1 <- pr$s1; s2 <- pr$s2
-    draw_seg <- FALSE
-    if (!is.null(seas_boot) && all(c(s1, s2) %in% names(seas_boot))) {
-      diffs <- seas_boot[[s1]] - seas_boot[[s2]]
-      diffs <- diffs[is.finite(diffs)]
-      if (length(diffs) > 10) {
-        ci <- quantile(diffs, c(0.025, 0.975))
-        draw_seg <- (ci[1] <= 0 && ci[2] >= 0)
-      }
-    }
-    if (draw_seg) {
-      x1 <- which(SEASON_LEVELS == s1)
-      x2 <- which(SEASON_LEVELS == s2)
+  # Dotted line between each pair of seasons NOT significantly different
+  # (95% CI of the paired bootstrap difference includes zero).
+  seas_boot <- load_seasonal_boot(sp)
+  pairs <- combn(SEASON_LEVELS, 2, simplify = FALSE)
+  for (pr in pairs) {
+    s1 <- pr[1]; s2 <- pr[2]
+    if (is.null(seas_boot) || !all(c(s1, s2) %in% names(seas_boot))) next
+    diffs <- seas_boot[[s1]] - seas_boot[[s2]]
+    diffs <- diffs[is.finite(diffs)]
+    if (length(diffs) <= 10) next
+    ci <- quantile(diffs, c(0.025, 0.975))
+    if (ci[1] <= 0 && ci[2] >= 0) {
       y1 <- seas$Estimate[seas$Season == s1]
       y2 <- seas$Estimate[seas$Season == s2]
       if (length(y1) == 1 && length(y2) == 1)
-        segments(x1, y1, x2, y2, lwd = 1.5, lty = 3)
+        segments(which(SEASON_LEVELS == s1), y1, which(SEASON_LEVELS == s2), y2,
+                 lwd = 1.5, lty = 3)
     }
   }
 
   arrows(x, pmax(0, seas$lcl), x, seas$ucl,
          angle = 90, code = 3, length = 0.04)
-  points(x, seas$Estimate, pch = 19, cex = 2.0)
+  points(x, seas$Estimate, pch = 19, cex = 2.4)
 }
+
 
 # ── 1. Individual species plots ────────────────────────────────────────────────
 for (sp in SP_CODES) {
@@ -270,15 +258,15 @@ for (sp in SP_CODES) {
 
 draw_density_column_panels <- function(species, n, fig_w, fig_h) {
   par(mfrow = c(n, 1),
-      mar   = c(2, 8, 1.5, 1),
-      oma   = c(3, 0, 0, 0),
-      mgp   = c(4, 1, 0))
+      mar   = c(2.6, 9.5, 2.4, 1),
+      oma   = c(4, 0, 0, 0),
+      mgp   = c(5.2, 1.2, 0))
   for (i in seq_along(species)) {
     sp      <- species[i]
     is_last <- i == n
     draw_density_panel(sp, add_xlab = FALSE, add_img = TRUE,
-                       cex_main = 1.8, cex_axis = 1.5, cex_lab = 1.6)
-    if (is_last) title(xlab = "Year", outer = TRUE, line = 1.5, cex.lab = 1.6)
+                       cex_main = 2.4, cex_axis = 2.1, cex_lab = 2.2)
+    if (is_last) title(xlab = "Year", outer = TRUE, line = 2.2, cex.lab = 2.2)
   }
 }
 
@@ -299,22 +287,22 @@ make_density_column <- function(species, filename,
   message("Saved: ", filename, " and ", tiff_name)
 }
 
-make_density_column(BALEEN,  "baleen_density_trends.png",  fig_w = 12, panel_h = 2.5)
-make_density_column(TOOTHED, "toothed_density_trends.png", fig_w = 12, panel_h = 2.5)
+make_density_column(BALEEN,  "baleen_density_trends.png",  fig_w = 12, panel_h = 2.9)
+make_density_column(TOOTHED, "toothed_density_trends.png", fig_w = 12, panel_h = 2.9)
 
 # ── 3. Multi-panel seasonal means: single column, all 4 seasons on x-axis ──────
 # Each row = one species; x-axis = Winter / Spring / Summer / Fall.
 
 draw_seasonal_column_panels <- function(species, n) {
   par(mfrow = c(n, 1),
-      mar   = c(2, 8, 1.5, 1),
-      oma   = c(3.5, 0, 0, 0),
-      mgp   = c(4, 1, 0))
+      mar   = c(2.6, 11, 2.4, 1),
+      oma   = c(2, 0, 0, 0),
+      mgp   = c(6.6, 1.2, 0))
   for (i in seq_along(species)) {
     sp      <- species[i]
     is_last <- i == n
     draw_seasonal_panel(sp, add_xlab = is_last,
-                        cex_main = 1.8, cex_axis = 1.5, cex_lab = 1.6)
+                        cex_main = 2.4, cex_axis = 2.1, cex_lab = 2.2)
   }
 }
 
@@ -335,7 +323,7 @@ make_seasonal_column <- function(species, filename,
   message("Saved: ", filename, " and ", tiff_name)
 }
 
-make_seasonal_column(BALEEN,  "baleen_seasonal_means.png",  fig_w = 9, panel_h = 2.5)
-make_seasonal_column(TOOTHED, "toothed_seasonal_means.png", fig_w = 9, panel_h = 2.5)
+make_seasonal_column(BALEEN,  "baleen_seasonal_means.png",  fig_w = 9, panel_h = 2.9)
+make_seasonal_column(TOOTHED, "toothed_seasonal_means.png", fig_w = 9, panel_h = 2.9)
 
 message("\nAll plots done. Saved to: ", fig_path)

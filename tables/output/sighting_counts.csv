@@ -1,0 +1,13 @@
+"code","name","w_m","sightings","within_w","pct"
+"BM","Blue whale",2400,175,162,6.9
+"BP","Fin whale",2400,273,255,10.7
+"ER","Gray whale",2400,60,55,2.4
+"MN","Humpback whale",2400,213,193,8.4
+"ULW","Unidentified large whale (ULW)",2400,579,454,22.7
+"DD","Short-beaked common dolphin",900,550,504,21.6
+"DC","Long-beaked common dolphin",900,93,80,3.7
+"DSP","Unidentified common dolphin (UCD)",900,318,220,12.5
+"LO","Pacific white-sided dolphin",900,76,72,3
+"GG","Risso's dolphin",1200,68,60,2.7
+"TT","Bottlenose dolphin",1200,60,56,2.4
+"PD","Dall's porpoise",900,82,75,3.2

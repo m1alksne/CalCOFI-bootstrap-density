@@ -20,8 +20,10 @@ library(ggplot2)
 library(dplyr)
 library(gridExtra)
 library(cowplot)
+library(png)
+library(grid)
 
-proj_path <- "I:/Ch_2.5_CalCOFI_visual_density/CalCOFI_bootstrap_density"
+proj_path <- "."  # run from the repository root
 gam_path  <- file.path(proj_path, "gam_estimates")
 div_path  <- file.path(proj_path, "diversity_estimates")
 fig_path  <- file.path(proj_path, "figures")
@@ -57,28 +59,46 @@ reg <- read.csv(file.path(div_path, "sst_regression.csv")) %>%
 env_file <- file.path(div_path, "sst_prediction_envelope.csv")
 pred_env <- if (file.exists(env_file)) read.csv(env_file) else NULL
 
+# ── Species icons (same images as the density figures) ────────────────────────
+img_path <- "silhouettes"  # species silhouette PNGs
+SP_IMGS  <- setNames(lapply(BIO_SP, function(sp) {
+  f <- file.path(img_path, paste0(sp, ".png"))
+  if (!file.exists(f)) return(NULL)
+  img <- readPNG(f)
+  # trim transparent borders so every icon is sized by the animal itself
+  if (dim(img)[3] == 4) {
+    keep_r <- which(apply(img[, , 4], 1, max) > 0.05)
+    keep_c <- which(apply(img[, , 4], 2, max) > 0.05)
+    img <- img[min(keep_r):max(keep_r), min(keep_c):max(keep_c), , drop = FALSE]
+  }
+  img
+}), BIO_SP)
+
 # ── Year colour scale ──────────────────────────────────────────────────────────
 year_pal <- colorRampPalette(c("#401A80", "#F28C1A"))(22)
 
 # ── Build one panel per species ───────────────────────────────────────────────
-make_panel <- function(sp, clip_y = TRUE) {
+make_panel <- function(sp, clip_y = TRUE, show_ylab = TRUE) {
   df     <- dens_all %>% filter(species == sp)
   reg_sp <- reg      %>% filter(species == sp)
 
-  # Bootstrap mean regression line
+  # Bootstrap mean regression line. Coefficients are on the log scale (quasi-
+  # Poisson GLM, log link -- see 02_bootstrap.R), so the predicted density
+  # line is exp(intercept + slope * SST), not a direct linear combination.
   b0   <- if (!is.null(reg_sp$intercept_mean) && !is.na(reg_sp$intercept_mean))
             reg_sp$intercept_mean
           else
-            mean(df$Estimate, na.rm = TRUE) - reg_sp$slope_mean * mean(df$sst_anomaly_C, na.rm = TRUE)
+            mean(log(df$Estimate[df$Estimate > 0]), na.rm = TRUE) -
+              reg_sp$slope_mean * mean(df$sst_anomaly_C, na.rm = TRUE)
   xrng    <- range(df$sst_anomaly_C, na.rm = TRUE)
   xl      <- seq(xrng[1], xrng[2], length.out = 100)
-  line_df <- data.frame(x = xl, y = b0 + reg_sp$slope_mean * xl)
+  line_df <- data.frame(x = xl, y = exp(b0 + reg_sp$slope_mean * xl))
 
   # 95% CI lines: same intercept as main line, slope_lcl / slope_ucl
   ci_lines_df <- data.frame(
     x   = rep(xl, 2),
-    y   = c(b0 + reg_sp$slope_lcl * xl,
-            b0 + reg_sp$slope_ucl * xl),
+    y   = exp(c(b0 + reg_sp$slope_lcl * xl,
+                b0 + reg_sp$slope_ucl * xl)),
     bound = rep(c("lcl", "ucl"), each = length(xl))
   )
 
@@ -92,33 +112,56 @@ make_panel <- function(sp, clip_y = TRUE) {
 
   p <- ggplot(df, aes(sst_anomaly_C, Estimate)) +
     geom_line(data = ci_lines_df, aes(x = x, y = y, group = bound),
-              inherit.aes = FALSE, color = "grey50", linewidth = 0.45,
+              inherit.aes = FALSE, color = "grey50", linewidth = 0.8,
               linetype = "dashed")
 
-  p +
+  p <- p +
     geom_line(data = line_df, aes(x = x, y = y),
-              inherit.aes = FALSE, color = "grey25", linewidth = 0.9) +
+              inherit.aes = FALSE, color = "grey25", linewidth = 1.4) +
     geom_errorbar(data = df_full, aes(ymin = lcl, ymax = ucl),
-                  color = "black", width = 0.03, linewidth = 0.35,
+                  color = "black", width = 0.03, linewidth = 0.6,
                   na.rm = TRUE) +
-    geom_point(data = df_full,    aes(color = Year), size = 2.5, shape = 19) +
-    geom_point(data = df_partial, aes(color = Year), size = 2.5, shape = 1,
-               stroke = 0.7) +
+    geom_point(data = df_full,    aes(color = Year), size = 3.6, shape = 19) +
+    geom_point(data = df_partial, aes(color = Year), size = 3.6, shape = 1,
+               stroke = 1.1) +
     scale_color_gradientn(colors = year_pal, limits = c(2004, 2025), guide = "none") +
-    labs(title = SP_NAMES[sp],
+    scale_x_continuous(breaks = c(-0.5, 0, 0.5, 1, 1.5),
+                       labels = c("-0.5", "0", "0.5", "1", "1.5")) +
+    # long names wrapped; one-line names get a blank first line so every panel
+    # has a two-line title and the plotting areas line up across a row
+    labs(title = {
+           ttl <- sub(" common dolphin$", "\ncommon dolphin",
+                      sub("white-sided dolphin$", "white-sided\ndolphin", SP_NAMES[sp]))
+           if (grepl("\n", ttl)) ttl else paste0(" \n", ttl)
+         },
          x     = "SST anomaly (°C)",
-         y     = expression("Density (/1000 km"^2*")")) +
+         y     = if (show_ylab) expression("Density (/1000 km"^2*")") else NULL) +
     coord_cartesian(ylim = c(0, y_max)) +
-    theme_classic(base_size = 11) +
+    theme_classic(base_size = 20) +
     theme(
       aspect.ratio     = 1,
-      plot.title       = element_text(size = 10, face = "bold"),
+      plot.title       = element_text(size = 20, face = "bold", hjust = 0),
+      axis.text        = element_text(size = 16),
       panel.grid.major = element_line(color = "grey93"),
-      axis.title       = element_text(size = 9)
+      axis.title       = element_text(size = 18),
+      legend.position  = "none",
+      plot.margin      = margin(t = 6, r = 6, b = 6, l = 6)
     )
+
+  # species icon inside the panel, below the title, in the empty top corner:
+  # top-left when density increases with SST, top-right when it decreases
+  if (is.null(SP_IMGS[[sp]])) return(p)
+  left <- reg_sp$slope_mean > 0
+  p + annotation_custom(rasterGrob(SP_IMGS[[sp]],
+                                   x = unit(if (left) 0.03 else 0.97, "npc"),
+                                   y = unit(0.97, "npc"),
+                                   hjust = if (left) 0 else 1, vjust = 1,
+                                   height = unit(0.17, "npc")))
 }
 
-panel_list <- lapply(BIO_SP, make_panel, clip_y = FALSE)
+# y-axis title only on the leftmost column of the 4-column grid
+panel_list <- lapply(seq_along(BIO_SP), function(i)
+  make_panel(BIO_SP[i], clip_y = FALSE, show_ylab = (i - 1) %% 4 == 0))
 
 # ── Shared year colour legend ─────────────────────────────────────────────────
 # Use a dummy point layer to extract the colorbar legend
@@ -129,30 +172,27 @@ legend_plot <- ggplot(legend_df, aes(x, y, color = Year)) +
     colors = year_pal, limits = c(2004, 2025),
     breaks = c(2004, 2008, 2012, 2016, 2020, 2025),
     name   = "Year",
-    guide  = guide_colorbar(barheight = 8, barwidth = 0.9,
+    guide  = guide_colorbar(barheight = 14, barwidth = 1.4,
                              title.position = "top")
   ) +
   theme_void() +
   theme(legend.position = "right",
-        legend.title    = element_text(size = 11, face = "bold"),
-        legend.text     = element_text(size = 10))
+        legend.title    = element_text(size = 19, face = "bold", margin = margin(b = 12)),
+        legend.text     = element_text(size = 17))
 
 # ── Assemble grid ─────────────────────────────────────────────────────────────
 shared_legend <- get_legend(legend_plot)
 
-panels_no_leg <- lapply(panel_list, function(p) p + theme(legend.position = "none"))
+panels_no_leg <- panel_list
 
-p_grid <- grid.arrange(
-  arrangeGrob(grobs = panels_no_leg, ncol = 5),
-  shared_legend,
-  ncol      = 2,
-  widths    = c(1, 0.08)
-)
+# legend fills the empty cell after the last panel; patchwork aligns the panel
+# areas so the y-axis title on the left column doesn't shrink those panels
+p_grid <- patchwork::wrap_plots(c(panels_no_leg, list(shared_legend)), ncol = 4)
 
 ggsave(file.path(fig_path, "sst_density_regression_2004_2025.png"),
-       p_grid, width = 17, height = 7.5, dpi = 300, bg = "white")
+       p_grid, width = 15, height = 13.2, dpi = 300, bg = "white")
 ggsave(file.path(fig_path, "sst_density_regression_2004_2025.tiff"),
-       p_grid, width = 17, height = 7.5, dpi = 600, bg = "white",
+       p_grid, width = 15, height = 13.2, dpi = 600, bg = "white",
        compression = "lzw")
 
 cat("Saved: sst_density_regression_2004_2025.png and .tiff\n")
@@ -161,21 +201,18 @@ cat("Saved: sst_density_regression_2004_2025.png and .tiff\n")
 sig_sp <- BIO_SP[BIO_SP %in% reg$species[reg$slope_lcl > 0 | reg$slope_ucl < 0]]
 cat("Significant species:", paste(sig_sp, collapse = ", "), "\n")
 
-sig_panels <- lapply(sig_sp, make_panel, clip_y = FALSE)
-sig_no_leg <- lapply(sig_panels, function(p) p + theme(legend.position = "none"))
+sig_panels <- lapply(seq_along(sig_sp), function(i)
+  make_panel(sig_sp[i], clip_y = FALSE, show_ylab = i == 1))
+sig_no_leg <- sig_panels
 
 n_sig  <- length(sig_sp)
-p_sig  <- grid.arrange(
-  arrangeGrob(grobs = sig_no_leg, ncol = n_sig),
-  shared_legend,
-  ncol   = 2,
-  widths = c(1, 0.06)
-)
+p_sig  <- patchwork::wrap_plots(c(sig_no_leg, list(shared_legend)), nrow = 1,
+                                widths = c(rep(1, n_sig), 0.3))
 
 ggsave(file.path(fig_path, "sst_density_regression_significant_2004_2025.png"),
-       p_sig, width = n_sig * 4 + 1, height = 5, dpi = 300, bg = "white")
+       p_sig, width = n_sig * 4.6 + 1.6, height = 5.9, dpi = 300, bg = "white")
 ggsave(file.path(fig_path, "sst_density_regression_significant_2004_2025.tiff"),
-       p_sig, width = n_sig * 4 + 1, height = 5, dpi = 600, bg = "white",
+       p_sig, width = n_sig * 4.6 + 1.6, height = 5.9, dpi = 600, bg = "white",
        compression = "lzw")
 
 cat("Saved: sst_density_regression_significant_2004_2025.png and .tiff\n")

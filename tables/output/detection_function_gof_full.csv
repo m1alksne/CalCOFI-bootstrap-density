@@ -1,0 +1,13 @@
+"species","CvM_W","CvM_p","chisq","chisq_df","chisq_p"
+"Blue whale",0.0977,0.596,10.729,11,0.4662
+"Fin whale",0.1905,0.2867,13.663,10,0.1889
+"Humpback whale",0.0428,0.9182,9.06,8,0.3373
+"Gray whale",0.2798,0.1543,5.903,4,0.2065
+"Unidentified large whale",0.0797,0.6934,23.859,16,0.0926
+"Short-beaked common dolphin",3.0773,0,93.878,18,0
+"Long-beaked common dolphin",0.1271,0.4674,6.068,6,0.4156
+"Unidentified common dolphin",0.3449,0.1015,24.642,11,0.0103
+"Risso's dolphin",0.0253,0.9889,5.782,3,0.1227
+"Bottlenose dolphin",0.1293,0.4592,2.719,4,0.6059
+"Pacific white-sided dolphin",0.643,0.0175,4.081,5,0.5379
+"Dall's porpoise",0.3893,0.0771,12.409,6,0.0534

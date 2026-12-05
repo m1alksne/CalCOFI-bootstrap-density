@@ -1,187 +1,97 @@
 # =============================================================================
 # 04_community_summaries.R
-#
-# Community biodiversity analyses from the bootstrap result arrays.
-# Run after 02_bootstrap.R.
-#
-# All outputs go to div_path (data/diversity_estimates/).
-#
-# Writes:
-#   shannon_diversity.csv          — annual Shannon H (abund- and biomass-weighted)
-#   shannon_abund_contrib.csv      — per-species per-year contribution to abundance H
-#   shannon_biomass_contrib.csv    — per-species per-year contribution to biomass H
-#   bc_heatwave.csv                — Bray-Curtis dissimilarity pre/post heatwave
-#   permanova_heatwave.csv         — PERMANOVA (pseudo-F, p) pre/post heatwave
-#   permanova_seasonal.csv         — PERMANOVA across seasons
-#   pairwise_bc_seasonal.csv       — Bray-Curtis between all 6 season pairs
-#   pairwise_permanova_seasonal.csv — pairwise PERMANOVA for all 6 season pairs
-#   sst_regression.csv             — per-species SST anomaly regression coefficients
-#   sst_prediction_envelope.csv    — annual SST-predicted density envelope per species
-#   annual_abund_boot.rds          — N_BOOT × n_years × n_bio abundance array (for NMDS)
-#   annual_biomass_boot.rds        — N_BOOT × n_years × n_bio biomass array (for NMDS)
-#   nmds_abund_coords.csv          — NMDS coordinates (abundance, mean community matrix)
-#   nmds_biomass_coords.csv        — NMDS coordinates (biomass, mean community matrix)
+# Shannon diversity, PERMANOVA, PERMDISP and SST regressions, summarised
+# across replicates.
 # =============================================================================
 
-# ── Shannon H ──────────────────────────────────────────────────────────────────
-shannon_summary <- data.frame(
-  Year           = years_vec,
-  mean_H_abund   = apply(shannon_abund_mat,   2, mean,            na.rm = TRUE),
-  lo95_H_abund   = apply(shannon_abund_mat,   2, quantile, 0.025, na.rm = TRUE),
-  hi95_H_abund   = apply(shannon_abund_mat,   2, quantile, 0.975, na.rm = TRUE),
-  mean_H_biomass = apply(shannon_biomass_mat, 2, mean,            na.rm = TRUE),
-  lo95_H_biomass = apply(shannon_biomass_mat, 2, quantile, 0.025, na.rm = TRUE),
-  hi95_H_biomass = apply(shannon_biomass_mat, 2, quantile, 0.975, na.rm = TRUE)
-)
-write.csv(shannon_summary, file.path(div_path, "shannon_diversity.csv"), row.names = FALSE)
+q <- function(x, p) quantile(x, p, na.rm = TRUE, names = FALSE)
 
-# ── Per-species Shannon H contributions ─────────────────────────────────────────
-# Mean across replicates for each year × species cell.
-# Used for stacked bar plots showing which species drive H in each year.
-contrib_abund_mean   <- apply(shannon_abund_contrib_arr,   c(2, 3), mean, na.rm = TRUE)
-contrib_biomass_mean <- apply(shannon_biomass_contrib_arr, c(2, 3), mean, na.rm = TRUE)
+# ── Shannon H ─────────────────────────────────────────────────────────────────
+H_a <- get_mat("sh_abund"); H_b <- get_mat("sh_biomass")  # replicates x years
+write.csv(data.frame(Year = years_vec,
+                     mean_H_abund   = colMeans(H_a), lo95_H_abund   = apply(H_a, 2, q, 0.025),
+                     hi95_H_abund   = apply(H_a, 2, q, 0.975),
+                     mean_H_biomass = colMeans(H_b), lo95_H_biomass = apply(H_b, 2, q, 0.025),
+                     hi95_H_biomass = apply(H_b, 2, q, 0.975)),
+          file.path(div_path, "shannon_diversity.csv"), row.names = FALSE)
 
-contrib_abund_df <- data.frame(Year = years_vec, as.data.frame(contrib_abund_mean))
-contrib_biomass_df <- data.frame(Year = years_vec, as.data.frame(contrib_biomass_mean))
-write.csv(contrib_abund_df,   file.path(div_path, "shannon_abund_contrib.csv"),   row.names = FALSE)
-write.csv(contrib_biomass_df, file.path(div_path, "shannon_biomass_contrib.csv"), row.names = FALSE)
-
-message("Shannon H written.")
-
-# ── Bray-Curtis pre/post heatwave ─────────────────────────────────────────────
-bc_summary <- data.frame(
-  mean_bc_abund   = mean(bc_abund_vals,            na.rm = TRUE),
-  lo95_bc_abund   = quantile(bc_abund_vals, 0.025, na.rm = TRUE),
-  hi95_bc_abund   = quantile(bc_abund_vals, 0.975, na.rm = TRUE),
-  mean_bc_biomass = mean(bc_biomass_vals,            na.rm = TRUE),
-  lo95_bc_biomass = quantile(bc_biomass_vals, 0.025, na.rm = TRUE),
-  hi95_bc_biomass = quantile(bc_biomass_vals, 0.975, na.rm = TRUE)
-)
-write.csv(bc_summary, file.path(div_path, "bc_heatwave.csv"), row.names = FALSE)
-
-# ── PERMANOVA pre/post heatwave ───────────────────────────────────────────────
-# Bootstrap distribution of pseudo-F and p-value: report median pseudo-F and
-# proportion of replicates with p < 0.05 (a more stable summary than mean p
-# because individual permutation tests have discrete, low-resolution p-values)
-perm_summary <- data.frame(
-  median_F_abund    = median(pseudo_F_abund_vals,              na.rm = TRUE),
-  lo95_F_abund      = quantile(pseudo_F_abund_vals,  0.025,   na.rm = TRUE),
-  hi95_F_abund      = quantile(pseudo_F_abund_vals,  0.975,   na.rm = TRUE),
-  prop_sig_abund    = mean(perm_p_abund_vals < 0.05,          na.rm = TRUE),
-  median_F_biomass  = median(pseudo_F_biomass_vals,            na.rm = TRUE),
-  lo95_F_biomass    = quantile(pseudo_F_biomass_vals, 0.025,  na.rm = TRUE),
-  hi95_F_biomass    = quantile(pseudo_F_biomass_vals, 0.975,  na.rm = TRUE),
-  prop_sig_biomass  = mean(perm_p_biomass_vals < 0.05,        na.rm = TRUE)
-)
-write.csv(perm_summary, file.path(div_path, "permanova_heatwave.csv"), row.names = FALSE)
-
-message("BC/PERMANOVA (heatwave) written.")
-
-# ── Seasonal PERMANOVA ────────────────────────────────────────────────────────
-seas_perm_summary <- data.frame(
-  median_F_abund   = median(seas_pseudo_F_abund_vals,            na.rm = TRUE),
-  lo95_F_abund     = quantile(seas_pseudo_F_abund_vals,  0.025,  na.rm = TRUE),
-  hi95_F_abund     = quantile(seas_pseudo_F_abund_vals,  0.975,  na.rm = TRUE),
-  prop_sig_abund   = mean(seas_perm_p_abund_vals < 0.05,         na.rm = TRUE),
-  median_F_biomass = median(seas_pseudo_F_biomass_vals,           na.rm = TRUE),
-  lo95_F_biomass   = quantile(seas_pseudo_F_biomass_vals, 0.025, na.rm = TRUE),
-  hi95_F_biomass   = quantile(seas_pseudo_F_biomass_vals, 0.975, na.rm = TRUE),
-  prop_sig_biomass = mean(seas_perm_p_biomass_vals < 0.05,       na.rm = TRUE)
-)
-write.csv(seas_perm_summary, file.path(div_path, "permanova_seasonal.csv"), row.names = FALSE)
-
-# ── Pairwise BC between seasons ───────────────────────────────────────────────
-pw_bc_abund_summary <- data.frame(
-  pair         = seas_bc_pairs,
-  mean_bc      = apply(seas_bc_abund_mat,   2, mean,            na.rm = TRUE),
-  lo95_bc      = apply(seas_bc_abund_mat,   2, quantile, 0.025, na.rm = TRUE),
-  hi95_bc      = apply(seas_bc_abund_mat,   2, quantile, 0.975, na.rm = TRUE),
-  mean_bc_bio  = apply(seas_bc_biomass_mat, 2, mean,            na.rm = TRUE),
-  lo95_bc_bio  = apply(seas_bc_biomass_mat, 2, quantile, 0.025, na.rm = TRUE),
-  hi95_bc_bio  = apply(seas_bc_biomass_mat, 2, quantile, 0.975, na.rm = TRUE)
-)
-write.csv(pw_bc_abund_summary, file.path(div_path, "pairwise_bc_seasonal.csv"), row.names = FALSE)
-
-# ── Pairwise PERMANOVA between seasons ────────────────────────────────────────
-pw_perm_summary <- data.frame(
-  pair             = seas_bc_pairs,
-  median_F_abund   = apply(pw_F_abund_mat,   2, median, na.rm = TRUE),
-  prop_sig_abund   = apply(pw_p_abund_mat,   2, function(x) mean(x < 0.05, na.rm = TRUE)),
-  median_F_biomass = apply(pw_F_biomass_mat, 2, median, na.rm = TRUE),
-  prop_sig_biomass = apply(pw_p_biomass_mat, 2, function(x) mean(x < 0.05, na.rm = TRUE))
-)
-write.csv(pw_perm_summary, file.path(div_path, "pairwise_permanova_seasonal.csv"), row.names = FALSE)
-
-message("Seasonal PERMANOVA + pairwise BC written.")
-
-# ── SST anomaly regression ────────────────────────────────────────────────────
-sst_reg_summary <- data.frame(
-  species         = BIO_SP,
-  mean_slope      = apply(sst_slope_mat,     2, mean,            na.rm = TRUE),
-  lo95_slope      = apply(sst_slope_mat,     2, quantile, 0.025, na.rm = TRUE),
-  hi95_slope      = apply(sst_slope_mat,     2, quantile, 0.975, na.rm = TRUE),
-  mean_intercept  = apply(sst_intercept_mat, 2, mean,            na.rm = TRUE),
-  mean_r2         = apply(sst_r2_mat,        2, mean,            na.rm = TRUE),
-  lo95_r2         = apply(sst_r2_mat,        2, quantile, 0.025, na.rm = TRUE),
-  hi95_r2         = apply(sst_r2_mat,        2, quantile, 0.975, na.rm = TRUE)
-)
-write.csv(sst_reg_summary, file.path(div_path, "sst_regression.csv"), row.names = FALSE)
-
-# ── SST prediction envelope ───────────────────────────────────────────────────
-# For each species, predict density from a sequence of SST values using the
-# bootstrap regression coefficients. Gives a smooth prediction band for plotting.
-sst_seq <- seq(min(sst_vals, na.rm = TRUE) - 0.2,
-               max(sst_vals, na.rm = TRUE) + 0.2, length.out = 100)
-sst_env_rows <- lapply(BIO_SP, function(sp) {
-  si  <- which(BIO_SP == sp)
-  sl  <- sst_slope_mat[, si];  int <- sst_intercept_mat[, si]
-  ok  <- !is.na(sl) & !is.na(int)
-  if (sum(ok) == 0) return(NULL)
-  sl_ok <- sl[ok]; int_ok <- int[ok]
-  pred_mat <- outer(int_ok, rep(1, 100)) + outer(sl_ok, sst_seq)  # n_ok × 100
-  data.frame(
-    species      = sp,
-    sst_anomaly  = sst_seq,
-    mean_density = colMeans(pred_mat,            na.rm = TRUE),
-    lo95_density = apply(pred_mat, 2, quantile, 0.025, na.rm = TRUE),
-    hi95_density = apply(pred_mat, 2, quantile, 0.975, na.rm = TRUE)
-  )
-})
-write.csv(do.call(rbind, Filter(Negate(is.null), sst_env_rows)),
-          file.path(div_path, "sst_prediction_envelope.csv"),
-          row.names = FALSE)
-
-message("SST regression written.")
-
-# ── Save raw bootstrap community arrays (for NMDS bootstrap in plotting) ──────
-saveRDS(ann_abund_boot_arr,   file.path(div_path, "annual_abund_boot.rds"))
-saveRDS(ann_biomass_boot_arr, file.path(div_path, "annual_biomass_boot.rds"))
-
-# ── NMDS on mean annual community matrix ──────────────────────────────────────
-# Collapses N_BOOT replicates to a single mean matrix, then runs NMDS once.
-# For NMDS uncertainty bands use the saved boot arrays above.
-mean_abund_mat   <- apply(ann_abund_boot_arr,   c(2, 3), mean, na.rm = TRUE)
-mean_biomass_mat <- apply(ann_biomass_boot_arr, c(2, 3), mean, na.rm = TRUE)
-
-# zero rows cause undefined BC distances — filter before ordination
-nmds_abund_fun <- function(comm_z) {
-  row_ok <- rowSums(comm_z, na.rm = TRUE) > 0
-  comm_ok <- comm_z[row_ok, , drop = FALSE]
-  if (nrow(comm_ok) < 3) return(NULL)
-  fit <- tryCatch(metaMDS(comm_ok, distance = "bray", k = 2,
-                          try = 20, trymax = 100, autotransform = FALSE, trace = 0),
-                  error = function(e) NULL)
-  if (is.null(fit)) return(NULL)
-  data.frame(Year = years_vec[row_ok], scores(fit, display = "sites"))
+# Mean contribution of each species to H in each year (Fig. 6)
+for (w in c("abund", "biomass")) {
+  contrib <- apply(get_arr(paste0("sh_", w, "_contrib")), c(2, 3), mean)
+  write.csv(data.frame(Year = years_vec, contrib),
+            file.path(div_path, paste0("shannon_", w, "_contrib.csv")), row.names = FALSE)
 }
 
-nmds_abund_coords   <- nmds_abund_fun(mean_abund_mat)
-nmds_biomass_coords <- nmds_abund_fun(mean_biomass_mat)
+# Post- minus pre-heatwave difference in mean H
+dH_a <- rowMeans(H_a[, post_yi]) - rowMeans(H_a[, pre_yi])
+dH_b <- rowMeans(H_b[, post_yi]) - rowMeans(H_b[, pre_yi])
+write.csv(data.frame(weighting = c("abundance", "biomass"),
+                     mean_dH = c(mean(dH_a), mean(dH_b)),
+                     lo95_dH = c(q(dH_a, 0.025), q(dH_b, 0.025)),
+                     hi95_dH = c(q(dH_a, 0.975), q(dH_b, 0.975))),
+          file.path(div_path, "shannon_period_difference.csv"), row.names = FALSE)
 
-if (!is.null(nmds_abund_coords))
-  write.csv(nmds_abund_coords,   file.path(div_path, "nmds_abund_coords.csv"),   row.names = FALSE)
-if (!is.null(nmds_biomass_coords))
-  write.csv(nmds_biomass_coords, file.path(div_path, "nmds_biomass_coords.csv"), row.names = FALSE)
+# ── PERMANOVA: median pseudo-F, 95% CI, median p, proportion with p < 0.05 ───
+perm_row <- function(m) {  # m: replicates x (F, p)
+  data.frame(median_F = median(m[, 1], na.rm = TRUE), lo95_F = q(m[, 1], 0.025),
+             hi95_F = q(m[, 1], 0.975), median_p = median(m[, 2], na.rm = TRUE),
+             prop_sig = mean(m[, 2] < 0.05, na.rm = TRUE))
+}
+perm_table <- function(a, b) {
+  pa <- perm_row(a); pb <- perm_row(b)
+  cbind(setNames(pa, paste0(names(pa), "_abund")), setNames(pb, paste0(names(pb), "_biomass")))
+}
+write.csv(perm_table(get_mat("perm_abund"), get_mat("perm_biomass")),
+          file.path(div_path, "permanova_heatwave.csv"), row.names = FALSE)
+write.csv(perm_table(get_mat("seas_abund"), get_mat("seas_biomass")),
+          file.path(div_path, "permanova_seasonal.csv"), row.names = FALSE)
 
-message("NMDS written.")
-message("\nAll diversity outputs written to:\n  ", div_path)
+pairs <- c("Win-Spr", "Win-Sum", "Win-Fal", "Spr-Sum", "Spr-Fal", "Sum-Fal")
+pw <- simplify2array(lapply(results, `[[`, "pw"))  # pairs x 4 x replicates
+write.csv(do.call(rbind, lapply(seq_along(pairs), function(i)
+  cbind(pair = pairs[i], perm_table(t(pw[i, 1:2, ]), t(pw[i, 3:4, ]))))),
+  file.path(div_path, "pairwise_permanova_seasonal.csv"), row.names = FALSE)
+
+# ── SST regression: slope, intercept and deviance explained per species ──────
+sst <- simplify2array(lapply(results, `[[`, "sst"))  # 3 x species x replicates
+slope <- t(sst[2, , ]); intercept <- t(sst[1, , ]); r2 <- t(sst[3, , ])
+write.csv(data.frame(species = BIO_SP,
+                     mean_slope = colMeans(slope, na.rm = TRUE),
+                     lo95_slope = apply(slope, 2, q, 0.025), hi95_slope = apply(slope, 2, q, 0.975),
+                     mean_intercept = colMeans(intercept, na.rm = TRUE),
+                     median_r2 = apply(r2, 2, median, na.rm = TRUE),
+                     lo95_r2 = apply(r2, 2, q, 0.025), hi95_r2 = apply(r2, 2, q, 0.975)),
+          file.path(div_path, "sst_regression.csv"), row.names = FALSE)
+
+# Predicted density across the SST range (Fig. 8)
+sst_seq <- seq(min(sst_vals) - 0.2, max(sst_vals) + 0.2, length.out = 100)
+write.csv(do.call(rbind, lapply(BIO_SP, function(sp) {
+  ok   <- !is.na(slope[, sp])
+  pred <- exp(outer(intercept[ok, sp], rep(1, 100)) + outer(slope[ok, sp], sst_seq))
+  data.frame(species = sp, sst_anomaly = sst_seq, mean_density = colMeans(pred),
+             lo95_density = apply(pred, 2, q, 0.025), hi95_density = apply(pred, 2, q, 0.975))
+})), file.path(div_path, "sst_prediction_envelope.csv"), row.names = FALSE)
+
+# ── Annual community matrices in every replicate (Fig. 7) ─────────────────────
+ann_abund_boot   <- get_arr("ann_abund")
+ann_biomass_boot <- get_arr("ann_biomass")
+saveRDS(ann_abund_boot,   file.path(div_path, "annual_abund_boot.rds"))
+saveRDS(ann_biomass_boot, file.path(div_path, "annual_biomass_boot.rds"))
+
+# ── PERMDISP on the replicate-mean community matrices (Table S9) ─────────────
+permdisp <- function(comm, grp) {
+  keep <- rowSums(comm) > 0
+  fit  <- anova(betadisper(vegdist(comm[keep, ], method = "bray"), droplevels(grp[keep])))
+  data.frame(F = fit$`F value`[1], p = fit$`Pr(>F)`[1], df1 = fit$Df[1], df2 = fit$Df[2])
+}
+period       <- factor(ifelse(years_vec %in% POST_YEARS, "post", "pre"))
+mean_abund   <- apply(ann_abund_boot,   c(2, 3), mean)
+mean_biomass <- apply(ann_biomass_boot, c(2, 3), mean)
+cruise_abund   <- sapply(BIO_SP, function(sp) colMeans(get_mat("dens", sp))) * SURVEY_AREA_KM2 / 1000
+cruise_biomass <- sweep(cruise_abund, 2, BODY_MASS[BIO_SP], `*`)
+write.csv(rbind(
+  data.frame(comparison = "Pre vs post-heatwave", weighting = "Abundance", permdisp(mean_abund, period)),
+  data.frame(comparison = "Pre vs post-heatwave", weighting = "Biomass",   permdisp(mean_biomass, period)),
+  data.frame(comparison = "All seasons", weighting = "Abundance", permdisp(cruise_abund,   cruise_meta$Season)),
+  data.frame(comparison = "All seasons", weighting = "Biomass",   permdisp(cruise_biomass, cruise_meta$Season))),
+  file.path(div_path, "permdisp_checks.csv"), row.names = FALSE)

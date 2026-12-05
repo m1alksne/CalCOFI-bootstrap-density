@@ -179,7 +179,7 @@ sc_row <- function(sp) { r <- seasonal[seasonal$code == sp, ]
   if (sp %in% pc_all$species) {
     d <- paste0(f1(r$D), " (", ci(r$D_lo, r$D_hi), ")")
     out <- paste0("\\quad ", nm(sp), mark(sp), ", $\\hat{D}_{\\mathrm{pr}}$ & ", paste(ds, collapse = " & "), " \\\\\n",
-                  "\\quad\\quad identified only, $\\hat{D}$ & ", paste(d, collapse = " & "), " \\\\")
+                  "\\quad\\quad $\\hat{D}$ & ", paste(d, collapse = " & "), " \\\\")
   }
   out }
 write_tex(c(

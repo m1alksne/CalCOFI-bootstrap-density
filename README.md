@@ -4,7 +4,7 @@ Code for Alksne et al., "Two decades of cetacean community change in a warming s
 
 ## 1. Get the data
 
-The survey data are made with [CountCOFI_pipeline](https://github.com/MarineBioAcousticsRC/CountCOFI_pipeline) and stored in [CalCOFI_visual_survey_data_2004_2025](https://github.com/MarineBioAcousticsRC/CalCOFI_visual_survey_data_2004_2025). Copy these two files from the data repo into `data/`:
+The survey data are made with CountCOFI_pipeline and stored in [CalCOFI_visual_survey_data_2004_2025](https://github.com/MarineBioAcousticsRC/CalCOFI_visual_survey_data_2004_2025). Copy these two files from the data repo into `data/`:
 
 - `CalCOFI_cetacean_effort_segments_2004-2025.csv`
 - `CalCOFI_cetacean_sightings_on_effort_2004-2025.csv`

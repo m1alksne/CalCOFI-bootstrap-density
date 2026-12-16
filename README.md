@@ -18,7 +18,17 @@ install.packages(c("Distance", "mrds", "dplyr", "tidyr", "mgcv", "vegan", "pbapp
                    "ggplot2", "cowplot", "gridExtra", "patchwork", "png", "scales"))
 ```
 
-## 3. Run the analysis
+## 3. Detection function model selection
+
+The detection function for each species is selected before the bootstrap:
+
+```
+Rscript prep/distance_model_selection.R
+```
+
+For each species, this fits candidate detection functions (uniform, half-normal and hazard-rate keys, with forward selection of covariates by AIC) and refits the model selected for inference. It also saves perpendicular distance histograms and detection function plots. Outputs are saved in `prep/model_selection_output/`. The bootstrap reads the selected models from `data/` (`fits_all_species.rds`, `det_func_tables_all_species.rds`, `distance_summary.csv`). Adapted from code by Len Thomas.
+
+## 4. Run the analysis
 
 Run everything from this folder. The full run takes about 10 hours on 11 cores. For a quick test, set `N_BOOT` to 10 in `00_settings.R`.
 
@@ -28,7 +38,7 @@ Rscript CalCOFI_cetacean_density_bootstrap.R
 
 Results are saved in `gam_estimates/` (density and trends) and `diversity_estimates/` (community results).
 
-## 4. Make the tables and figures
+## 5. Make the tables and figures
 
 Tables are saved in `tables/output/` and figures in `figures/`.
 

@@ -3,7 +3,8 @@
 #
 # 10-panel scatter: annual density vs. SST anomaly for each BIO_SP.
 # Regression line from bootstrap mean slope/intercept; dashed lines show
-# 95% bootstrap prediction envelope (when available).
+# 95% bootstrap confidence band for the fitted relationship (2.5th and
+# 97.5th percentiles of the fitted curves across bootstrap replicates).
 # Filled points: years with all 4 seasons surveyed (error bars = 95% CI).
 # Open points: years with GAM-filled seasons (no CI).
 # Points coloured by year (purple 2004 → orange 2025).
@@ -57,7 +58,7 @@ reg <- read.csv(file.path(div_path, "sst_regression.csv")) %>%
   rename(slope_mean = mean_slope, slope_lcl = lo95_slope, slope_ucl = hi95_slope,
          intercept_mean = mean_intercept)
 env_file <- file.path(div_path, "sst_prediction_envelope.csv")
-pred_env <- if (file.exists(env_file)) read.csv(env_file) else NULL
+pred_env <- read.csv(env_file)
 
 # ── Species icons (same images as the density figures) ────────────────────────
 img_path <- "silhouettes"  # species silhouette PNGs
@@ -94,12 +95,14 @@ make_panel <- function(sp, clip_y = TRUE, show_ylab = TRUE) {
   xl      <- seq(xrng[1], xrng[2], length.out = 100)
   line_df <- data.frame(x = xl, y = exp(b0 + reg_sp$slope_mean * xl))
 
-  # 95% CI lines: same intercept as main line, slope_lcl / slope_ucl
+  # 95% confidence band: percentiles of the fitted curves across bootstrap
+  # replicates (04_community_summaries.R), over the same SST range as the line
+  env_sp <- pred_env %>%
+    filter(species == sp, sst_anomaly >= xrng[1], sst_anomaly <= xrng[2])
   ci_lines_df <- data.frame(
-    x   = rep(xl, 2),
-    y   = exp(c(b0 + reg_sp$slope_lcl * xl,
-                b0 + reg_sp$slope_ucl * xl)),
-    bound = rep(c("lcl", "ucl"), each = length(xl))
+    x     = rep(env_sp$sst_anomaly, 2),
+    y     = c(env_sp$lo95_density, env_sp$hi95_density),
+    bound = rep(c("lcl", "ucl"), each = nrow(env_sp))
   )
 
   df_full    <- df %>% filter(n_seasons_obs == 4)
